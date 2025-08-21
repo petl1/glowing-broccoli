@@ -1,0 +1,108 @@
+import numpy as np
+import yfinance as yf
+import datetime
+import pandas as pd
+
+
+def generate_stock_weights(tickers):
+    n = len(tickers)
+    x = np.linspace(-1, 1, n)  # Evenly spaced values from -1 to 1
+    weights = np.exp(-0.5 * (x / 0.4) ** 2)  # Gaussian weights centered at 0
+    normalized_weights = weights / np.sum(weights)  # Normalize to sum to 1
+    return dict(zip(tickers, normalized_weights))
+
+
+def get_total_return(tickers, start_date, end_date):
+    returns = {}
+    for ticker in tickers:
+        try:
+            print(f"Downloading: {ticker}")
+            data = yf.download(ticker, start=start_date, end=end_date, progress=False)
+            if data is not None and len(data) >= 2:
+                start_price = data['Close'].iloc[0].item()  # Fix for the deprecation warning
+                end_price = data['Close'].iloc[-1].item()  # Fix for the deprecation warning
+                total_return = ((end_price - start_price) / start_price) * 100
+                returns[ticker] = round(total_return, 2)
+            else:
+                returns[ticker] = "Insufficient data"
+        except Exception as e:
+            returns[ticker] = f"Error: {e}"
+    return returns
+
+
+def load_and_process_returns(tickers, start_date, end_date, weights):
+    returns = get_total_return(tickers, start_date, end_date)
+    valid_returns = {ticker: r for ticker, r in returns.items() if isinstance(r, (int, float))}
+    if len(valid_returns) == 0:
+        print("No valid returns data available.")
+        return None, None
+
+    returns_df = pd.DataFrame(list(valid_returns.items()), columns=['Ticker', 'Return'])
+    returns_df['Weight'] = returns_df['Ticker'].map(weights)
+    weighted_average_return = np.sum(returns_df['Return'] * returns_df['Weight'])
+    return weighted_average_return, returns_df
+
+
+# --- User Inputs ---
+tickers_input = input("Enter the stock tickers (comma-separated): ")
+tickers = [ticker.strip().upper() for ticker in tickers_input.split(',')]
+
+# Get number of intervals
+try:
+    num_intervals = int(input("How many date intervals do you want to analyze? "))
+except ValueError:
+    print("Please enter a valid integer.")
+    exit(1)
+
+weights = generate_stock_weights(tickers)
+interval_returns = []
+interval_dates = []
+
+# Collect intervals and calculate returns
+for i in range(num_intervals):
+    print(f"\nInterval {i+1}:")
+    start_date_input = input("  Start date (YYYY-MM-DD): ")
+    end_date_input = input("  End date (YYYY-MM-DD): ")
+    try:
+        start_date = datetime.datetime.strptime(start_date_input, "%Y-%m-%d").strftime('%Y-%m-%d')
+        end_date = datetime.datetime.strptime(end_date_input, "%Y-%m-%d").strftime('%Y-%m-%d')
+    except ValueError:
+        print("  Invalid date format. Skipping this interval.")
+        continue
+
+    weighted_return, df = load_and_process_returns(tickers, start_date, end_date, weights)
+    if weighted_return is not None:
+        interval_returns.append((start_date, end_date, weighted_return))
+        interval_dates.append((start_date, end_date))
+        print(f"  Weighted Average Return: {weighted_return:.2f}%")
+        print("\n  Individual Returns:")
+
+        # Display formatted results
+        df_display = df.copy()
+        df_display['Return'] = df_display['Return'].map("{:.2f}%".format)
+        df_display['Weight'] = df_display['Weight'].map("{:.2%}".format)
+        print(df_display.to_string(index=False))
+    else:
+        print("  No valid data for this interval.")
+
+# Display summary of interval returns
+if interval_returns:
+    all_returns = [r[2] for r in interval_returns]
+    average_return = np.mean(all_returns)
+    print("\n--- Summary of Interval Returns ---")
+    for start, end, ret in interval_returns:
+        print(f"{start} to {end}: {ret:.2f}%")
+    print(f"\nAverage Weighted Return Across All Intervals: {average_return:.2f}%")
+
+    # Compute overall return from earliest start to latest end
+    all_start_dates = [datetime.datetime.strptime(d[0], "%Y-%m-%d") for d in interval_dates]
+    all_end_dates = [datetime.datetime.strptime(d[1], "%Y-%m-%d") for d in interval_dates]
+    overall_start = min(all_start_dates).strftime('%Y-%m-%d')
+    overall_end = max(all_end_dates).strftime('%Y-%m-%d')
+
+    overall_return, _ = load_and_process_returns(tickers, overall_start, overall_end, weights)
+    if overall_return is not None:
+        print(f"\n--- Overall Return from {overall_start} to {overall_end} ---")
+        print(f"Total Weighted Return: {overall_return:.2f}%")
+else:
+    print("No valid interval returns were computed.")
