@@ -1,0 +1,64 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.widgets import Slider, Button
+
+# Function to initialize equal weights for all items
+def generate_equal_weights(n):
+    return np.full(n, 1 / n)
+
+
+# Update function for the sliders
+def update_weights(val):
+    # Calculate the total weight of all sliders
+    total_weight = sum(slider.val for slider in sliders)
+
+    # Adjust each slider's value to maintain the sum of 1
+    for i, slider in enumerate(sliders):
+        # Adjust the weight of each slider proportionally
+        weights[i] = slider.val / total_weight
+
+    ax.clear()  # Clear the previous plot
+    ax.bar(range(len(inputs)), weights, tick_label=inputs)  # Draw the updated bars
+    ax.set_title("Adjust Weights Dynamically")
+    ax.set_ylabel("Weight")
+    ax.set_ylim(0, 1)
+    plt.draw()  # Redraw the plot to update the visual
+
+
+# Function to finalize the weight adjustment
+def on_button_click(event):
+    print("\nUpdated Weights:")
+    for i, weight in enumerate(weights):
+        print(f"{inputs[i]}: {weight:.2f}")
+    plt.close(fig)  # Close the plot when done
+
+
+# --- User Inputs ---
+inputs = input("Enter a list of items (comma-separated): ").split(',')
+inputs = [item.strip() for item in inputs]  # Clean up any leading/trailing spaces
+
+# Initialize weights equally
+weights = generate_equal_weights(len(inputs))
+
+# --- Create Graphical Interface ---
+fig, ax = plt.subplots(figsize=(10, 6))
+ax.set_title("Adjust Weights Dynamically")
+ax.set_ylabel("Weight")
+bars = ax.bar(range(len(inputs)), weights, tick_label=inputs)
+
+# Create sliders for each item
+slider_axes = [plt.axes([0.1, 0.05 + (i * 0.03), 0.8, 0.03]) for i in
+               range(len(inputs))]  # Positioning sliders below the bars
+sliders = []
+for i, ax_slider in enumerate(slider_axes):
+    slider = Slider(ax_slider, inputs[i], 0.0, 1.0, valinit=weights[i], valstep=0.01)
+    slider.on_changed(update_weights)
+    sliders.append(slider)
+
+# Button to finalize weight adjustments
+button_ax = plt.axes([0.8, 0.01, 0.1, 0.075])
+button = Button(button_ax, "Finalize Weights")
+button.on_clicked(on_button_click)
+
+# Show the plot
+plt.show()
